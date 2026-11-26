@@ -71,6 +71,7 @@ MonoBehaviour:
       - rid: 3064070663535067136
       - rid: 3064070663535067137
       - rid: 3064070663535067138
+      - rid: 5349283005868802048
     m_RuntimeSettings:
       m_List: []
   m_AssetVersion: 11
@@ -475,3 +476,7 @@ MonoBehaviour:
         _sixFaceSkyBoxMesh: {fileID: 4300000, guid: a80925ceebd011741b42509226cefc74, type: 2}
         _buildLightGridShader: {fileID: 7200000, guid: 16e47c1641bd0104e92b624601457bb0, type: 3}
         _solidColorShader: {fileID: 4800000, guid: 3765a7ac691541038de4d587b94ae768, type: 3}
+    - rid: 5349283005868802048
+      type: {class: AlphaUpscaler/RuntimeResources, ns: UnityEngine.Rendering, asm: Unity.RenderPipelines.Core.Runtime}
+      data:
+        m_AlphaUpscaleCS: {fileID: 7200000, guid: f10c23179af641eea368ee165b2e97cf, type: 3}
