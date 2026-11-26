@@ -3,7 +3,7 @@ name: unity-editor
 description: Reference card and recipes for driving the live Unity Editor from the shell with the Unity CLI (`unity command`, `unity recompile`, `unity job`) — running C# in the Editor (eval/script run), compile checks, console reads, menu items and code generation, long operations as detached jobs, scene/GameObject/serialized-field inspection, asset queries, captures, and profiler analysis. Use when you need to interact with the running Editor rather than just read/write files, when the user says "check it compiles in Unity", "run the menu item", "read the console", "capture the view", "profile this", "update the Unity CLI", or mentions unity-mcp / Unity_RunCommand (the old MCP bridge this replaces). For running validation suites use run-validation-suite; for debugging workflows use voxel-debugging.
 metadata:
   unity-cli-authored-against: Unity CLI 1.0.0-beta.11 + com.unity.pipeline 0.8.0-exp.1
-  unity-cli-last-verified: "2026-11-21 (Unity CLI 1.0.1 + com.unity.pipeline 1.0.1)"
+  unity-cli-last-verified: "2026-11-26 (Unity CLI 1.1.0 + com.unity.pipeline 1.0.1)"
 ---
 
 # Unity Editor via the Unity CLI
@@ -51,8 +51,8 @@ report `ready` before running anything that needs it (recipe in `references/reci
 In Play mode a pending change neither compiles nor reloads until Play stops, so `unity recompile`
 blocks — leave Play mode first (gotcha 15).
 
-**Domain reloads.** A call that lands during a reload fails fast (exit `12`, `EDITOR_NOT_RUNNING`).
-Retry it; it is not a hang.
+**Domain reloads.** A `unity command` that lands during a reload waits for it within `--timeout`
+(exit `6`, `EDITOR_NOT_READY`, if the server is not back in time). Exit `12` means no Editor is open.
 
 **Play mode affects the user's Editor.** Always confirm with the user before `editor.playmode start`,
 `editor.playmode pause` or `editor.playmode stop`.

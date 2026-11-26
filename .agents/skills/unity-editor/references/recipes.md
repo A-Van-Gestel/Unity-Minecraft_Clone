@@ -19,8 +19,8 @@ there is no stale-DLL or new-file false green. When no Editor is running, fall b
 `dotnet build` as `CLAUDE.md` describes.
 
 **Then wait for the reload before using the new code.** `recompile` returns when compilation
-ends; the domain reload that loads the result follows (~10 s here), and calls sent during it fail
-with exit `12` (`EDITOR_NOT_RUNNING`):
+ends; the domain reload that loads the result follows (~10 s here). A `unity command` sent during
+it waits for it, but `status --until-ready` is the explicit, bounded wait:
 
 ```bash
 unity recompile --format json && \
@@ -249,7 +249,7 @@ re-run the audit from code.
    (`World`, `Player`, `SaveSystem`) bind as-is: `script eval` injects no namespace, so the `global::` prefixes
    in old MCP-bridge snippets are unnecessary.
 3. **Default timeout is 30 s.** `--timeout` raises it; long work uses `--detach`.
-4. **A call during a domain reload fails fast** — retry it.
+4. **A call during a domain reload waits for it** within its `--timeout`; exit `6` `EDITOR_NOT_READY` → retry.
 5. **A synchronous `wait_for` holds the whole command queue** — use `--async true`.
 6. **`script eval` formats numbers with the Editor's locale** (`58033,8`). Key maps by scaled integers
    or format with `CultureInfo.InvariantCulture`.

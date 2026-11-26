@@ -1,6 +1,6 @@
 # Unity CLI Editor Bridge
 
-**Version:** 1.11  
+**Version:** 1.12  
 **Date:** 2026-09-27  
 **Status:** Implemented (Stable)  
 **Target:** Unity 6.6 (Mono for dev; IL2CPP for production) — agent tooling, Editor only
@@ -124,7 +124,7 @@ file created moments earlier, and returns Unity's own errors with file and line:
 `6` on compile errors.
 
 **It returns when compilation ends, before the domain reload that loads the result.** A command
-sent straight after it fails with exit `12` (`EDITOR_NOT_RUNNING`); once the Editor reports
+sent straight after it waits out the reload within its `--timeout`; once the Editor reports
 `ready`, the new code is live (a changed constant read back its new value). The gate
 is therefore:
 
@@ -153,8 +153,8 @@ and `editor status` reports `compiling` throughout. With no change pending it re
   later wait returns its result; `unity job status <id>` reports `state` (`running` / `completed`).
   Without `--timeout` the wait lasts as long as the job, which outlives an agent shell's default
   timeout, so agents repeat bounded waits as separate calls.
-- **A call that lands during a domain reload fails fast** (exit `12`, `EDITOR_NOT_RUNNING`) and can be
-  retried. It never hangs and never needs an Editor restart.
+- **A call that lands during a domain reload waits for it** within its `--timeout`, then fails with exit
+  `6` (`EDITOR_NOT_READY`) and can be retried. It never needs an Editor restart.
 - **A blocked main thread** — a long synchronous command, a compile, or a modal dialog — makes
   every call wait and then fail at its `--timeout` with *"Pipeline command … timed out"*. Observed
   on 2026-09-27 with a modal *"Creating directory"* error raised by
@@ -292,6 +292,8 @@ bridge installed is `61480be4`.
 
 ## Document History
 
+* **v1.12** - CLI 1.1.0 (`com.unity.pipeline` 1.0.1 still latest): a call during a domain reload waits for it
+  within `--timeout` instead of exiting `12`; §3 and the reload gotcha updated (2026-11-26).
 * **v1.11** - §7: `ENABLE_RUNTIME_PIPELINE_DEV` defined with `autoStart` off for `AH-2` player serving;
   release builds unchanged (2026-11-21).
 * **v1.10** - CLI 1.0.1 + `com.unity.pipeline` 1.0.1: a call during a domain reload exits `12`
