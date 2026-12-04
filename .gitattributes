@@ -58,6 +58,7 @@
 *.gif           binary
 *.tga           binary
 *.psd           binary
+*.fig           binary
 *.tif           binary
 *.tiff          binary
 *.exr           binary
