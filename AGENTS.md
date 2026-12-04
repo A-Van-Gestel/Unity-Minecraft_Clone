@@ -26,16 +26,7 @@ If a user request violates these constraints, REJECT the request, explain why it
 
 ## Unity Static Fields & Domain Reload
 
-Adding a mutable `static` field to a MonoBehaviour/manager repeatedly trips Rider's **UDR0004/UDR0005** ("Domain Reload Analyzer"), and Unity's Project Auditor reports the same types as **UAL0010/UAL0013** ("must have an `AutoStaticsCleanup` or `NoAutoStaticsCleanup` attribute"). *Enter Play Mode → Reload Domain* is currently **enabled**, so statics **are** re-initialized between play sessions today: `ProjectSettings/EditorSettings.asset` has `m_EnterPlayModeOptions: 0` (= `None`, i.e. neither domain nor scene reload is disabled), which is what decides it. Re-check that asset rather than a session log — as of 2026-09-17 its `m_EnterPlayModeOptionsEnabled: 1` disagreed with the live editor's `False`, and the options value is the one that matters either way. The rules below are therefore not a workaround for a broken setup: they are what the two analyzers require, and what has to hold before fast enter play mode can ever be turned on (with domain reload off, a stale static leaks straight into the next run). Three rules:
-
-- **Reset every mutable static on play-mode entry.** A field initializer (`= 0`) is not enough — it only runs on domain reload, which fast enter play mode skips. Zero it from code that runs each play start.
-- **One `[RuntimeInitializeOnLoadMethod]` per class (UDR0005).** Do NOT add a second `[RuntimeInitializeOnLoadMethod]` reset method to a class that already has one. Fold the reset into the class's existing one (e.g. `World.DomainReset`); only add a fresh `[RuntimeInitializeOnLoadMethod]` in a class that has none. `const` statics are exempt from *this* rule (never reassigned), as are `readonly` and `[ThreadStatic]` members whose value never goes stale — but a `readonly` container's CONTENTS are session state and still need clearing, and a `[ThreadStatic]` reset only ever touches the calling thread's slot, so it is not a reset for the worker threads.
-- **Annotate the static for `UAL0010`/`UAL0013`** (`using Unity.Scripting.LifecycleManagement;` — `Unity.Scripting` is already referenced by `Assembly-CSharp`). **No member is exempt here**, unlike the reset rule above: the sweep annotates 8 `static readonly` tables and one `[ThreadStatic]` field, because leaving any flagged member bare re-opens `UAL0013` on its whole type. The attribute goes on the member (field, auto-property or event), which is how Unity's own packages use it:
-    - `[NoAutoStaticsCleanup] // reset in DomainReset` — the house default, because Unity's automatic cleanup is `ResetToDefaultValue` and cannot express what the existing resets do (authored defaults like `WorldName = "New World"`, `.Clear()` on a `readonly` container, or `FluidBlockLookup.s_generation`, whose correct reset is an *increment*). Vary the comment when the reason differs (`// immutable table`, `// contents cleared in DomainReset`).
-    - `[AutoStaticsCleanup]` — only when `default(T)` *is* the correct fresh value and no reset covers the member. It is also the **opt-in**: Unity generates its `__AutoStaticsCleanup_*` cleanup only for members that carry it, so an unannotated static is left alone and the attributes above document a decision rather than change behavior.
-  The reason must name the member's **actual** reset method — the first sweep wrote `DomainReset` everywhere and was wrong in 15 files. Worked example: 92 statics across 45 files, see `@Documentation/Design/PROJECT_AUDITOR_FINDINGS_REPORT.md` §AU-2.
-
-Applies to any `static` that accumulates runtime state (counters, caches, singleton back-references, event lists).
+Moved to `.agents/rules/unity-statics.md` (always loaded).
 
 ## Block System
 
@@ -47,24 +38,7 @@ Applies to any `static` that accumulates runtime state (counters, caches, single
 
 ## Unity API Lookup (unity-api MCP)
 
-Use the `unity-api` MCP tools to verify Unity API usage instead of guessing. **Do not hallucinate signatures.**
-This is critical because you are working in a modern Unity 6 environment.
-
-| When                                              | Tool                       | Example                                                        |
-|---------------------------------------------------|----------------------------|----------------------------------------------------------------|
-| Unsure about a method's parameters or return type | `get_method_signature`     | `get_method_signature("UnityEngine.Tilemaps.Tilemap.SetTile")` |
-| Need the `using` directive for a type             | `get_namespace`            | `get_namespace("SceneManager")`                                |
-| Want to see all members on a class                | `get_class_reference`      | `get_class_reference("InputAction")`                           |
-| Searching for an API by keyword                   | `search_unity_api`         | `search_unity_api("async load scene")`                         |
-| Checking if an API is deprecated                  | `get_deprecation_warnings` | `get_deprecation_warnings("FindObjectOfType")`                 |
-
-**Rules:**
-
-- Before writing a Unity API call you haven't used in this conversation, verify the signature with `get_method_signature`.
-- Before adding a `using` directive, verify with `get_namespace` if unsure.
-- Covers: all UnityEngine/UnityEditor modules, Input System, Addressables.
-- Does NOT cover: DOTween, VContainer, Newtonsoft.Json (third-party).
-- An empty result means "not indexed", never "does not exist". Fall back to the installed Editor's own docs (`<Editor install>/Editor/Data/Documentation/en/ScriptReference/`, the install folder shown in Unity Hub; pages named by fully-qualified member) — they also carry constraints a signature omits.
+Moved to `.agents/rules/unity-api-lookup.md` (always loaded).
 
 ## Performance & Optimization
 
@@ -108,7 +82,7 @@ When a change touches the chunk generation → lighting → meshing pipeline spe
 - **Committing is the user's call — never commit unprompted.** Finish the work and **stop with it uncommitted**, ending the response with a suggested commit message. The user reads the diff and routinely reformats before it lands; that review window is the point. **Only an explicit "commit"** (or a commit you offered that the user approves) is the trigger. "Proceed", "continue", "go ahead", an approved plan and a fix confirmed in game all mean keep working on top of the uncommitted changes, then stop again with a suggested message. An authorization covers the batch it was given for, never later work.
 - **"Commit" means a local commit.** Push only when the user asks for a push in so many words. Stage explicit paths only — never `git add -A` / `git add .` / `git add -u` / `git commit -a`.
 - **Commit message format:** a single brief subject line, `Verb: description` — past-tense verbs (`Fixed:`, `Added:`, `Updated:`, `Removed:`, `Refactored:`, `Optimized:`) or scope prefixes (`Docs:`, `Editor:`, `Skill:`, `AGENTS:`). Join aspects with ` + `, express cause/effect with ` -> `. No body text, and **no `Co-Authored-By` trailer** — this overrides the harness default that asks for one. Group unrelated changes into separate commits, including tiny standalone cleanups.
-- **Pre-commit flow — run it every time you commit**, in this order. Steps 0, 1 and 3 are delegated to the `committer` subagent (see *Delegation to Subagents*); step 2 stays with you and is done before you spawn it.
+- **Pre-commit flow — run it every time you commit**, in this order. Steps 0, 1 and 3 are delegated to the `committer` subagent (see `.agents/rules/delegation.md`); step 2 stays with you and is done before you spawn it.
     0. **Reserialize.** With the Editor running: `unity command editor invoke_menu --path "Tools/Voxel Engine/Force Reserialize All Assets" --detach --format json`, then `unity job wait <jobId> --timeout 90` and `unity status --until-ready --timeout 120` (a few seconds plus a domain reload). It rewrites `.meta` files and assets in Unity's current format. Audit what it changed: `python Tools/Python/audit_reserialize_guids.py` must exit 0 (exit 1 = a lost `guid:` reference, i.e. a nulled `[SerializeField]` — stop and repair), GUIDs unchanged, new serialized fields at their code defaults. With no Editor reachable, skip this step and say so in the reply.
     1. **Audit the diff against the style rules.** For every changed and untracked file in `git status`, check comments and docstrings against this file and `@Documentation/Guides/CODING_STYLE_GUIDE.md` (why, not what; inline comments ≤ 3 lines; no consumer rosters; no war stories; docstrings on new public API), and check that all text — identifiers, comments, docs — is American English (`python Tools/Python/check_american_english.py` flags British spellings in added lines; `align_md_tables.py --fix` aligns changed `Documentation/` tables). Rewrite whatever breaks a rule.
     2. **Persist the session.** Anything from this session that must outlive it — doc updates (`docs-sync`), skill edits, memory notes — is written before committing, so it ships in the same commits.
@@ -134,89 +108,23 @@ When a change touches the chunk generation → lighting → meshing pipeline spe
 
 ## Delegation to Subagents
 
-Your context is the session's main cost: every turn re-reads all of it, and late in a session that is 400–800k tokens per turn. Nine project subagents (`.agents/agents/`, loaded through the local `.claude/agents` junction — on a fresh clone run `python Tools/Python/setup_agent_links.py` once, which also links skills and rules) do mechanical, many-turn loops in a small context on a cheaper model and return a short report. **This section is the user's standing request to use them** — spawn them for the tasks below without being asked.
-
-| Agent               | Model  | Spawn it for                                                                                                  | Before relaying its report as verified                                                                                      |
-|---------------------|--------|---------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `committer`         | Sonnet | Pre-commit steps 0, 1, 3 — **only after the user's commit trigger**, naming the exact batch of paths            | `git log --stat <old-HEAD>..HEAD` (after a `fold_into_commit.py squash`, which rewrites history: `git log --stat @{u}..HEAD` plus `git diff --stat <old-HEAD> HEAD` for the batch itself); re-run `audit_reserialize_guids.py --base <old-HEAD> --head HEAD` (it compares trees, so it stays scoped to the batch); its `files read` line is N of N; read its style-edit list |
-| `validation-runner` | Haiku  | Recompile + run one suite, several, or Validate All, when you only need the verdict                             | Its report quotes each summary line verbatim; "NO VERDICT FOUND" or a missing line is a failure, never a pass. For Validate All the combined block is the verdict (early standalone lines roll out of the 2000-entry console); cross-check `Logs/Editor.log`, never a console error count |
-| `player-runner`     | Sonnet | Building a Windows player and/or running `-mc-run` sessions in one — **only for a build or run the user authorized this session**; it builds, runs through `run_player.py`, and restores the build profile and stamped assets | Each run's result line (exit 0 = report written); open the report it names and compare the quoted sections; `git status --short` matches what it recorded before it started |
-| `doc-sweeper`       | Haiku  | Running the doc checkers (+ `--fix` for line breaks and table alignment); sweeping docs/skills for every mention of an ID or term | Check its `git diff --stat` against what `--fix` may touch; a zero-hit sweep must show the command it ran                  |
-| `review-shard-runner` | Sonnet | One `review-changes` gate shard per runner, in parallel, when step 3a fans out — brief per `references/fanout.md` | Its ledger has one line per gate of its shard (a missing gate did not run); open every candidate's cited line yourself in step 4 |
-| `explorer`          | Sonnet | A codebase question you will NOT edit from: how X works, how X reaches Y, blast radius of Z, every caller of a symbol. Not for code you are about to change — read that yourself | Evidence is `path:line` + quote; an "every / only / none" claim carries its Grep call (pattern + path + count); its "Not checked" list bounds the answer |
-| `prove-red-runner`  | Haiku  | A batch of prove-red mutations you already wrote (a `prove_red.py --batch` JSON file): it runs them against the live Editor's suites; it never picks, edits or retries a mutation | Its summary block and `EXIT=` are quoted verbatim; any `STOPPED:`, `TREE CHANGED` or non-`IDENTICAL` checksum line is on top; `git status --short` matches before and after |
-| `implementer`       | Sonnet | ONE written plan step (files it may touch, behavior, scenario IDs, suite) that is both **long** — an edit → recompile → suite → prove-red loop of > ~5 turns, or a batch; make small edits yourself — and **low-risk**: test backfill, mechanical refactors, call-site migrations, editor tooling. Production code in `Assets/Scripts/Jobs/`, the chunk gen → lighting → meshing pipeline, threading/scheduling or the on-disk format stays with you however long the loop: there the reasoning needs review, not only the diff. Never for debugging or design | Read its full diff yourself; diff its quoted suite and prove-red lines against the scratchpad logs it names (the suite's against `Logs/Editor.log` too); check each mutation neuters the line its scenario guards; `git status --short` outside the step's files matches before and after; a STOPPED question is yours to answer; read its "Assumptions" list and overrule any you disagree with |
-| `planner`           | Opus   | Drafting a `create-implementation-plan` plan for one fix, feature or backlog item into `_REFERENCES/Plans/`, so the research reads stay out of your context. Brief it with the goal, settled decisions and the local-only layer | Open the plan file; spot-check three of its cited `path:line` facts; the decision menu goes to the user, never answered by you alone; you own the final task split |
-
-- **Delegate only when it replaces three or more of your turns** and the answer is a short report. Never delegate reading code you are about to edit — you need that content in your own context.
-- **`explorer` is the sanctioned exception** to the codegraph MCP's rule against delegating lookups: it has codegraph itself and its report is the conclusion, not the source. The rule still holds for code you are about to edit. Not to be confused with the built-in `Explore` agent.
-- **Shared state:** while `committer`, `validation-runner`, `prove-red-runner`, `player-runner` or `implementer` runs, do not edit files, compile, stage, or start another of them — they share the one Editor and the one git index.
-- **Subagents get no auto-memory.** A lesson an agent needs belongs in its definition file, not only in memory.
-- **Agent-file edits need `/reload-plugins`** (or a restart) before the next spawn runs them.
-- Measure what delegation saves with `python Tools/Python/session_cost_report.py --last 1 --categories` (one session) or `--last 20 --agents` (cost per agent type).
-
-<!-- CodeGraph MCP tools -->
+Moved to `.agents/rules/delegation.md` (always loaded by Claude Code; other agents load it on request).
 
 ## MCP Tools: CodeGraph
 
-**This project uses CodeGraph for semantic code intelligence: reach for it BEFORE Grep/Glob/Read when exploring the codebase.** `codegraph_explore` is the only MCP tool (usage rules ship in the server's own instructions); narrower structural queries run through the `codegraph` **CLI via Bash**, which costs no context until you read the output.
-
-**Project specifics the server does not tell you:**
-
-- **Dynamic dispatch is followed**: Unity event callbacks, `Action<T>` delegates and job-scheduling chains. Callback *registration* creates reference edges, so a handler wired up but never called directly still shows its wiring site.
-- **Constants are indexed**: C# `const` / `static readonly` readers count as dependents — `codegraph impact BlockIDs` answers "what reads this constant", which grep only approximates.
-- **Shaders are NOT indexed** (no HLSL support: every `.shader` / `.hlsl` / `.compute` / `.cginc` under `Assets/Shaders/`). Shader work is Grep/Read-only — see `@Documentation/Guides/SHADER_CONVENTIONS.md`.
-- **`Documentation/` and `.agents/skills/` are not indexed** (markdown). Finding a doc is a Glob/Grep job.
-- **Diff-based work** (reviews, targeted fixes) starts from `git diff` + `Read`; CodeGraph serves the tracing phase. Multi-file tasks: spend explore calls on the highest-value questions first, then switch to Grep/Read.
-- **Exhaustive call-site audits** use the CLI (`callers` / `impact`), cross-checked with Grep — `codegraph_explore` caps its results.
-- **Staleness banner**: a response naming a still-syncing file (~300 ms, up to the 2 s debounce) → `Read` that file directly.
-- **Do not run `codegraph index` / `init` / `sync` unprompted** — the watcher keeps the graph current; `codegraph status` reports `reindexRecommended`.
-
-**CLI:** `codegraph impact <sym>` (exhaustive blast radius) · `callers <sym>` (every call site, `file:line`) · `callees <sym>` · `query <name>` (symbol search) · `node <sym|file>` (source + callers) · `status` (index health). Task workflows: the `voxel-debugging`, `refactor-safely` and `review-changes` skills.
-
-<!-- Unity Editor via the Unity CLI -->
+Moved to `.agents/rules/codegraph.md` (always loaded).
 
 ## Live Unity Editor: the Unity CLI
 
-The running Editor is driven from the shell with the **Unity CLI** (`unity`), which talks to the `com.unity.pipeline` package: running C# in the Editor, runtime state, `[SerializeField]` values on scene objects, compiling, the console, menu items, captures and profiler data. `.claude/settings.json` sets `UNITY_PROJECT_PATH`; from anywhere but the repo root, pass `--project-path`. Recipes, argument shapes and the full gotcha list: the `unity-editor` skill.
-
-**Commands:** `unity recompile --format json` (compile, see Execution Protocol) · `unity command script eval "<C#>" --result-only` · `script run --file <path> --entry <Type.Method> --args '[...]'` (in-memory, no reload; profiler: `Tools/UnityCli/Profiler/ProfilerQueries.cs`) · `console get --level error --tail 20` · `editor invoke_menu --path "<menu path>"` · `editor status` · `scene get_hierarchy` / `gameobject find` / `component get_fields` · `asset find` / `package list` · `capture scene_view` / `capture game_view` · `editor.playmode start` / `editor.playmode pause` / `editor.playmode stop`. Any command's schema: `unity command --query <term> --detail full --format json` — look parameters up rather than guessing.
-
-**Rules:**
-
-- **Long operations run detached, every wait bounded:** `--detach`, then `unity job wait <id> --timeout 90`; exit `6` ("The job keeps running") → run it again as a separate call. `Validate All` (≈ 3.5 min) is the standard case.
-- **A call during a domain reload waits for it** within its `--timeout` (exit `6` `EDITOR_NOT_READY` if the server is not back in time) — retry once `ready`; not a hang.
-- **`unity recompile` waits out the reload's own `400`/`503` replies**; one that still surfaces → retry after a few seconds.
-- **Captures go to `Assets/AgentCaptures~/` only** (gitignored, never imported); any other `Assets/` folder gets a `.meta`.
-- **Play/Pause/Stop affect the user's Editor** — always confirm first.
-- `AssetDatabase.ImportAsset(..., ForceUpdate)` bumps **mtime without recompiling**, so the validation runner's STALE-CODE warning fires falsely; confirm with `Type.GetType("Ns.Type, Assembly-CSharp")`.
+Moved to `.agents/rules/unity-cli.md` (always loaded).
 
 ## MCP Tools: Rider (JetBrains IDE)
 
-The `rider` MCP server exposes Rider's inspection, refactoring and build engines. Only a curated subset is enabled — the rest (Unreal/database/debugger tools, duplicates of built-in file tools, `analyze_calls`, which cannot resolve C# symbols) are permission-denied in `.claude/settings.json`; do not go looking for them. **Every tool takes `rootFolder` — always pass the repo root.**
-
-- **Inspect:** `lint_files` / `get_file_problems` (dead code, impure-struct-copy, UDR domain-reload hits `dotnet build` cannot report) · `get_project_problems` (solution-wide; build first).
-- **Refactor:** `rename_refactoring` (incl. `nameof` + `<see cref>`; ALWAYS `preview: true` first) · `safe_delete` (`preview: true` is the dead-code check; applied, it can report success without writing — delete by hand, see `refactor-safely`) · `extract_method` / `extract_interface` / `extract_base_class` / `change_api_signature` / `move_type_to_namespace` / `reorganize_namespaces`.
-- **Build & format:** `build_solution_start` + `build_solution_state` (runtime + editor in one shot; poll with the `sessionId`) · `reformat_file` · `post_edit_quality_check` (hook-oriented; prefer `reformat_file` + `lint_files`).
-- **Navigate:** `get_all_open_file_paths` / `open_file_in_editor`.
-
-**Rules:**
-
-- Requires Rider running with the solution open. If calls fail, ask the user to open Rider and run `/mcp`; otherwise fall back to the file-based workflow and say so.
-- Rider refactorings do NOT handle Unity-side concerns (`.meta` sibling renames, serialized-key renames, prefab/scene GUID references): the `refactor-safely` and `unity-file-ops` guardrails still apply.
-- A Rider build is MSBuild against Unity-generated `.csproj` files — the "new `.cs` file not yet in the project" gotcha applies exactly as to `dotnet build`.
+Moved to `.agents/rules/rider-mcp.md` (always loaded by Claude Code; other agents load it on request).
 
 ## Worktrees (worktrunk)
 
-A worktree lets a dedicated session (for example a Strata agent run) work on a branch while the main checkout keeps the Editor. worktrunk (`git-wt`) puts it next to the repo as `<repo>.<branch>`; `.config/wt.toml` holds its hooks. Approve them once per machine with `git-wt config approvals add` in an interactive terminal: a Strata `--branch` run never passes `--yes`, so an unapproved hook fails it.
-
-- **`git-wt switch --create <branch> --no-cd`** runs the pre-start hooks: `setup_agent_links.py` (the worktree's own `.claude/` junctions), a copy of the CodeGraph index, and `wt_link_local.py`, which links the primary's `.git/info/exclude` set (`_REFERENCES/` plans, notes) in, live: folders as junctions, files as hard links.
-- **`git-wt remove <branch> --foreground -f -D`** runs `wt_link_local.py --unlink` first: `git worktree remove` does not follow a junction but leaves it, and so the folder, behind. Never delete a worktree folder by hand while its junctions are in it.
-- **No Unity work in a worktree**: no Editor, no `unity` CLI, no suites, no `dotnet build` (the `.csproj` files need `Library/`). It suits `Tools/Python/`, `Documentation/` and agent/skill work; C# work that needs a compile stays in the main checkout.
-- **Local-only files created after the switch** inside a linked folder appear at once; a new top-level local-only path needs a rerun of `wt_link_local.py <primary> <worktree>`.
-- **Check CodeGraph before trusting it**: `codegraph status` must name the worktree. The copied index starts at the primary's state and re-syncs from there.
-- A worktree session's transcripts land in their own `~/.claude/projects/` folder; `session_cost_report.py` reads those too, tagged `[worktree <name>]`.
-- **After a Claude Code or worktrunk upgrade**, smoke-test a worktree session: `git-wt switch --create wt-check --no-cd`, then from that folder `claude -p "$(cat Tools/Python/wt_session_check_prompt.txt)" --permission-mode default --allowedTools "Bash(codegraph status)" --output-format json`. Expect the skills and agents listed, `MEMORY.md` quoted and `codegraph status` naming the worktree; then `git-wt remove wt-check --foreground -f -D`.
+Moved to `.agents/rules/worktrees.md` (always loaded).
 
 ## System Environment & Capabilities
 
