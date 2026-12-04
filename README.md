@@ -46,6 +46,7 @@ This project is built around a data-oriented and multi-threaded philosophy to ha
 * **Serialization:** Region files store chunks in a Minecraft-like format with LZ4/GZip compression. An AOT migration pipeline runs before scene load to upgrade save files between versions safely.
 * **Shaders:** Custom shaders are used for standard blocks, transparent blocks, and a more advanced "Uber" shader for animated fluid effects with directional flow and waterfall rendering.
 * **Editor Tools:** A custom `BlockEditor` window allows for easy management of all block types, textures, and properties directly within the Unity Editor. Block IDs are auto-generated from the database.
+* **UI Design:** Menus, modals and HUD are designed in **OpenPencil** before they are built; the design system and every screen live in [`Documentation/UI/VoxelEngine_UI.fig`](Documentation/UI/VoxelEngine_UI.fig).
 
 ## Getting Started
 
@@ -89,6 +90,7 @@ This project is built around a data-oriented and multi-threaded philosophy to ha
     * `Architecture/` — How implemented systems work (authoritative references).
     * `Guides/` — Developer references (coding style, optimization, Burst rules).
     * `Design/` — Proposals and specs for features not yet implemented.
+    * `UI/` — OpenPencil UI designs (`.fig`), the source of truth for screen layouts.
     * `Bugs/` — Active bug tracker and fixed-bugs archive.
 
 ## Future Development
