@@ -3,7 +3,7 @@ name: unity-editor
 description: Reference card and recipes for driving the live Unity Editor from the shell with the Unity CLI (`unity command`, `unity recompile`, `unity job`) — running C# in the Editor (eval/script run), compile checks, console reads, menu items and code generation, long operations as detached jobs, scene/GameObject/serialized-field inspection, asset queries, captures, and profiler analysis. Use when you need to interact with the running Editor rather than just read/write files, when the user says "check it compiles in Unity", "run the menu item", "read the console", "capture the view", "profile this", "update the Unity CLI", or mentions unity-mcp / Unity_RunCommand (the old MCP bridge this replaces). For running validation suites use run-validation-suite; for debugging workflows use voxel-debugging.
 metadata:
   unity-cli-authored-against: Unity CLI 1.0.0-beta.11 + com.unity.pipeline 0.8.0-exp.1
-  unity-cli-last-verified: "2026-11-26 (Unity CLI 1.1.0 + com.unity.pipeline 1.0.1)"
+  unity-cli-last-verified: "2026-12-04 (Unity CLI 1.3.0 + com.unity.pipeline 1.0.1)"
 ---
 
 # Unity Editor via the Unity CLI
@@ -102,7 +102,9 @@ blocks — leave Play mode first (gotcha 15).
   or `package list` shows newer ones, re-check behavior against `unity command --query` and update
   the card and its `metadata`.
 - **Upgrading the CLI:** `unity self-update --check`, then `--yes`; `unity self-update --rollback`
-  restores the previous binary. Read the notes per version with `unity changelog --target <ver>`
+  restores the previous binary. On Windows `--yes` can stage `unity.exe.new-*` beside the binary,
+  exit 0 or hang, and leave the old version: run the staged copy's `--version` from a scratch folder,
+  then copy it over `unity.exe` and delete the `.new-*` files. Read the notes per version with `unity changelog --target <ver>`
   (they run to ~50 KB each: filter for `Breaking`, `Removed` and the commands this card uses).
   With the Editor open, re-run the smoke set and fix every doc or script whose answer changed:
   - `unity recompile --format json`: still exit 0, and `prove_red.py`'s `"errors":\s*(\d+)` still

@@ -1,6 +1,6 @@
 # Unity CLI Editor Bridge
 
-**Version:** 1.12  
+**Version:** 1.13  
 **Date:** 2026-09-27  
 **Status:** Implemented (Stable)  
 **Target:** Unity 6.6 (Mono for dev; IL2CPP for production) — agent tooling, Editor only
@@ -292,6 +292,8 @@ bridge installed is `61480be4`.
 
 ## Document History
 
+* **v1.13** - CLI 1.3.0 (`com.unity.pipeline` 1.0.1 still latest): smoke set unchanged; flat command
+  names (`editor_status`) are refused on this package (2026-12-04).
 * **v1.12** - CLI 1.1.0 (`com.unity.pipeline` 1.0.1 still latest): a call during a domain reload waits for it
   within `--timeout` instead of exiting `12`; §3 and the reload gotcha updated (2026-11-26).
 * **v1.11** - §7: `ENABLE_RUNTIME_PIPELINE_DEV` defined with `autoStart` off for `AH-2` player serving;
